@@ -1,8 +1,9 @@
+streamlit
 numpy
 pandas
 matplotlib
 seaborn
-
+openpyxl
 ## face recognisation
 scikit-learn
 dlib-bin
@@ -13,7 +14,7 @@ supabase
 bcrypt #Password hashing
 segno # qr generator
 pillow
-streamlit
+
 
 librosa
 resemblyzer

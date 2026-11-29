@@ -2,7 +2,7 @@ import streamlit as st
 from src.components.header import header_layout_dashboard_login_teacher,header_layout_dashboard_register_teacher,header_layout_teacher_dashboard
 from src.ui.home_basic_layout import home_page_dashboard,style_base_layout
 from src.components.footer import footer_layout_dashboard
-from src.database.db import check_teacher_exists , create_teacher ,teacher_login,get_teacher_subject
+from src.database.db import check_teacher_exists , create_teacher ,teacher_login,get_teacher_subject,get_attendance_for_teacher
 from datetime import date
 from src.components.create_subject_diologue import create_subject_dialog
 from src.components.subject_card import subject_card
@@ -15,6 +15,7 @@ from datetime import datetime
 import pandas as pd
 from src.components.attendance_dialog_results import attendance_result_dialog
 from src.components.voice_attendance_dialog import voice_attendance_dialog
+
 def teacher_screen():
     home_page_dashboard()
     style_base_layout()
@@ -125,7 +126,7 @@ def teacher_dashboard():
     if st.session_state.current_teacher_tab == "manage_subjects":
         teacher_tab_manage_subjects()
     if st.session_state.current_teacher_tab == "attendance_records":
-        teacher_tab_attendence_records()
+        teacher_tab_attendance_records()
 
     footer_layout_dashboard()
 
@@ -434,6 +435,283 @@ def teacher_tab_manage_subjects():
         st.info("NO SUBJECTS FOUND. CREATE ONE ABOVE")
 
 
-        
-def teacher_tab_attendence_records():
+    
+def teacher_tab_attendance_records():
     st.header("Check attendence Records")
+    ATTENDANCE_THRESHOLD = 75
+
+    teacher_id = st.session_state.teacher_data["teacher_id"]
+    records = get_attendance_for_teacher(teacher_id)
+
+    st.subheader("Attendance Records")
+
+    if not records:
+        st.info("No attendance records available yet.")
+        return
+
+    # -----------------------------------
+    # Prepare attendance data
+    # -----------------------------------
+
+    data = []
+
+    for record in records:
+
+        timestamp = record.get("timestamps")
+        subject = record.get("subjects") or {}
+        student = record.get("students") or {}
+
+        if not timestamp:
+            continue
+
+        session_time = pd.to_datetime(timestamp, errors="coerce")
+
+        if pd.isna(session_time):
+            continue
+
+        # Group records by subject and timestamp to identify a session
+        session_key = session_time.strftime("%Y-%m-%d %H:%M:%S")
+
+        data.append({
+            "Session": session_key,
+            "Date & Time": session_time.strftime("%d %b %Y, %I:%M %p"),
+            "Subject ID": record.get("subject_id"),
+            "Subject": subject.get("subject_name", "Unknown"),
+            "Subject Code": subject.get("subject_code", "N/A"),
+            "Student ID": record.get("student_id"),
+            "Student Name": student.get("name", "Unknown"),
+            "Present": bool(record.get("ispresent", False))
+        })
+
+    df = pd.DataFrame(data)
+
+    if df.empty:
+        st.warning("No valid attendance records found.")
+        return
+
+    # -----------------------------------
+    # Remove duplicate student records
+    # for the same subject and session
+    # -----------------------------------
+
+    df = df.drop_duplicates(
+        subset=["Subject ID", "Session", "Student ID"],
+        keep="last"
+    )
+
+    # -----------------------------------
+    # Session-wise summary
+    # -----------------------------------
+
+    summary = (
+        df.groupby(
+            ["Subject ID", "Session", "Date & Time", "Subject", "Subject Code"],
+            dropna=False
+        )
+        .agg(
+            Present_Count=("Present", "sum"),
+            Total_Count=("Student ID", "nunique")
+        )
+        .reset_index()
+    )
+
+    summary["Absent_Count"] = (
+        summary["Total_Count"] - summary["Present_Count"]
+    )
+
+    summary["Attendance Stats"] = (
+        summary["Present_Count"].astype(str)
+        + " / "
+        + summary["Total_Count"].astype(str)
+    )
+
+    summary = summary.sort_values(
+        by="Session",
+        ascending=False
+    )
+
+    # -----------------------------------
+    # Student-wise attendance percentage
+    # -----------------------------------
+
+    student_summary = (
+        df.groupby(
+            ["Subject ID", "Subject", "Subject Code",
+             "Student ID", "Student Name"],
+            dropna=False
+        )
+        .agg(
+            Classes_Attended=("Present", "sum"),
+            Classes_Recorded=("Session", "nunique")
+        )
+        .reset_index()
+    )
+
+    student_summary["Attendance %"] = (
+        student_summary["Classes_Attended"]
+        / student_summary["Classes_Recorded"].replace(0, pd.NA)
+        * 100
+    ).round(2)
+
+    student_summary["Status"] = student_summary[
+        "Attendance %"
+    ].apply(
+        lambda percentage:
+            "Below 75%" if percentage < ATTENDANCE_THRESHOLD
+            else "Eligible"
+    )
+
+    # -----------------------------------
+    # Dashboard metrics
+    # -----------------------------------
+
+    total_sessions = len(summary)
+    total_students = df["Student ID"].nunique()
+    total_present = int(df["Present"].sum())
+    total_records = len(df)
+
+    overall_percentage = (
+        total_present / total_records * 100
+        if total_records else 0
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Sessions", total_sessions)
+    col2.metric("Students", total_students)
+    col3.metric("Present Records", total_present)
+    col4.metric("Overall Attendance", f"{overall_percentage:.1f}%")
+
+    st.divider()
+
+    # -----------------------------------
+    # Session-wise records
+    # -----------------------------------
+
+    st.subheader("Session-wise Attendance")
+
+    display_summary = summary[
+        [
+            "Date & Time",
+            "Subject",
+            "Subject Code",
+            "Present_Count",
+            "Absent_Count",
+            "Total_Count",
+            "Attendance Stats"
+        ]
+    ].rename(columns={
+        "Present_Count": "Present",
+        "Absent_Count": "Absent",
+        "Total_Count": "Total Students"
+    })
+
+    st.dataframe(
+        display_summary,
+        hide_index=True,
+        width="stretch"
+    )
+
+    # -----------------------------------
+    # Student-wise attendance
+    # -----------------------------------
+
+    st.divider()
+    st.subheader("Student Attendance Percentage")
+
+    low_attendance = student_summary[
+        student_summary["Attendance %"] < ATTENDANCE_THRESHOLD
+    ]
+
+    if not low_attendance.empty:
+        st.warning(
+            f"{len(low_attendance)} student-subject records are below "
+            f"the {ATTENDANCE_THRESHOLD}% attendance threshold."
+        )
+    else:
+        st.success("All student-subject records meet the 75% threshold.")
+
+    st.dataframe(
+        student_summary[
+            [
+                "Student Name",
+                "Student ID",
+                "Subject",
+                "Subject Code",
+                "Classes_Attended",
+                "Classes_Recorded",
+                "Attendance %",
+                "Status"
+            ]
+        ].rename(columns={
+            "Classes_Attended": "Classes Attended",
+            "Classes_Recorded": "Total Classes"
+        }),
+        hide_index=True,
+        width="stretch"
+    )
+
+    # -----------------------------------
+    # Export CSV and Excel
+    # -----------------------------------
+
+    st.divider()
+    st.subheader("Export Attendance Records")
+
+    export_df = student_summary[
+        [
+            "Student Name",
+            "Student ID",
+            "Subject",
+            "Subject Code",
+            "Classes_Attended",
+            "Classes_Recorded",
+            "Attendance %",
+            "Status"
+        ]
+    ].rename(columns={
+        "Classes_Attended": "Classes Attended",
+        "Classes_Recorded": "Total Classes"
+    })
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        csv_data = export_df.to_csv(index=False).encode("utf-8")
+
+        st.download_button(
+            "Download CSV",
+            data=csv_data,
+            file_name="attendance_records.csv",
+            mime="text/csv",
+            width="stretch"
+        )
+
+    with col2:
+        import io
+
+        excel_buffer = io.BytesIO()
+
+        with pd.ExcelWriter(
+            excel_buffer,
+            engine="openpyxl"
+        ) as writer:
+            display_summary.to_excel(
+                writer,
+                sheet_name="Session Summary",
+                index=False
+            )
+
+            export_df.to_excel(
+                writer,
+                sheet_name="Student Attendance",
+                index=False
+            )
+
+        st.download_button(
+            "Download Excel",
+            data=excel_buffer.getvalue(),
+            file_name="attendance_records.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            width="stretch"
+        )
