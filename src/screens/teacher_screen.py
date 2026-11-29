@@ -278,10 +278,11 @@ def teacher_screen_register():
         
     footer_layout_dashboard()
     
+
 def teacher_tab_take_attendence():
     teacher_id = st.session_state.teacher_data["teacher_id"]
 
-    st.header("Take AI attendence")
+    st.header("Take AI Attendance")
 
     if "attendance_images" not in st.session_state:
         st.session_state.attendance_images = []
@@ -289,16 +290,28 @@ def teacher_tab_take_attendence():
     subjects = get_teacher_subject(teacher_id)
 
     if not subjects:
-        st.warning ("You have not created any subjects yet!!")
-        return 
-    subjects_options = {f"{s['subject_name']} -{s['subject_code']}":s['subject_id'] for s in subjects}
+        st.warning("You have not created any subjects yet!")
+        return
 
-    col1 , col2 = st.columns([3,1],vertical_alignment="bottom") # Define column ratio
+    subjects_options = {
+        f"{s['subject_name']} - {s['subject_code']}": s['subject_id']
+        for s in subjects
+    }
+
+    col1, col2 = st.columns([3, 1], vertical_alignment="bottom")
 
     with col1:
-        selected_subject_label = st.selectbox("Select Subject",options=list(subjects_options.keys()))
+        selected_subject_label = st.selectbox(
+            "Select Subject",
+            options=list(subjects_options.keys())
+        )
+
     with col2:
-        if st.button("Add Photos",type="primary",icon=":material/photo_library:"):
+        if st.button(
+            "Add Photos",
+            type="primary",
+            icon=":material/photo_library:"
+        ):
             add_photos_dialog()
 
     selected_subjects_id = subjects_options[selected_subject_label]
@@ -309,72 +322,118 @@ def teacher_tab_take_attendence():
         st.header("Added Photos")
         gallery_cols = st.columns(2)
 
-        for idx , img in enumerate(st.session_state.attendance_images):
-            with gallery_cols[idx % 4]:
-                st.image(img,width="stretch")
-    
+        for idx, img in enumerate(st.session_state.attendance_images):
+            with gallery_cols[idx % 2]:
+                st.image(img, width="stretch")
+
     has_photos = bool(st.session_state.attendance_images)
-    c1 ,c2 , c3 = st.columns(3)
+
+    c1, c2, c3 = st.columns(3)
 
     with c1:
-        if st.button("Clear all photos",type="primary",width="stretch",icon=":material/delete:",disabled=not has_photos):
+        if st.button(
+            "Clear all photos",
+            type="primary",
+            width="stretch",
+            icon=":material/delete:",
+            disabled=not has_photos
+        ):
             st.session_state.attendance_images = []
             st.rerun()
 
     with c2:
-        has_photos = bool(st.session_state.attendance_images)
-        if st.button("Run face analysis",type="secondary",width="stretch",icon=":material/analytics:",disabled=not has_photos):
+        if st.button(
+            "Run face analysis",
+            type="secondary",
+            width="stretch",
+            icon=":material/analytics:",
+            disabled=not has_photos
+        ):
+
             with st.spinner("Deep Scanning classroom photos...."):
+
                 all_detected_id = {}
 
-                for idx , img in enumerate(st.session_state.attendance_images):
-                    img_np = np.array(img.convert('RGB'))
+                # Face recognition
+                for idx, img in enumerate(st.session_state.attendance_images):
 
-                    detected,_,_ = predict_attendence(img_np)
+                    img_np = np.array(img.convert("RGB"))
+
+                    detected, _, _ = predict_attendence(img_np)
 
                     if detected:
                         for sid in detected.keys():
                             student_id = int(sid)
-                            all_detected_id.setdefault(student_id,[]).append(f"Photo {idx+1}")
 
-                enrolled_res = supabase.table("subject_students").select("* , students(*)").eq("subject_id",selected_subjects_id).execute()
+                            all_detected_id.setdefault(
+                                student_id, []
+                            ).append(f"Photo {idx + 1}")
 
-                enrolled_students = enrolled_res.data
+                # Fetch enrolled students
+                enrolled_res = (
+                    supabase.table("subject_students")
+                    .select("*, students(*)")
+                    .eq("subject_id", selected_subjects_id)
+                    .execute()
+                )
+
+                enrolled_students = enrolled_res.data or []
 
                 if not enrolled_students:
-                    st.warning("No students enrolled in this course")
+                    st.warning("No students enrolled in this course.")
+
                 else:
+                    results = []
+                    attendance_to_log = []
 
-                    results , attendance_to_log = [],[]
-                    current_timestamp = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+                    current_timestamp = datetime.now().strftime(
+                        "%Y-%m-%dT%H:%M:%S"
+                    )
 
+                    # Generate attendance results
                     for node in enrolled_students:
+
                         student = node["students"]
-                        sources = all_detected_id.get(int(student["student_id"]),[])
+
+                        if not student:
+                            continue
+
+                        student_id = int(student["student_id"])
+
+                        sources = all_detected_id.get(student_id, [])
 
                         is_present = len(sources) > 0
-                        results.append({
-                            "Name":student["name"],
-                            "ID":student["student_id"],
-                            "Source":", ".join(sources) if is_present else "_",
-                            "Status":"✅ Present" if is_present else "❌Absent"
 
+                        results.append({
+                            "Name": student["name"],
+                            "ID": student["student_id"],
+                            "Source": ", ".join(sources) if is_present else "-",
+                            "Status": "✅ Present" if is_present else "❌ Absent"
                         })
 
                         attendance_to_log.append({
                             "student_id": student["student_id"],
-                            "subject_id":selected_subjects_id,
+                            "subject_id": selected_subjects_id,
                             "timestamps": current_timestamp,
-                            "ispresent":bool(is_present)
+                            "ispresent": bool(is_present)
                         })
 
-                attendance_result_dialog(pd.DataFrame(results),attendance_to_log)
+                    # Show confirmation dialog only when results exist
+                    if results:
+                        attendance_result_dialog(
+                            pd.DataFrame(results),
+                            attendance_to_log
+                        )
+                    else:
+                        st.warning("No valid student records found.")
 
     with c3:
-        if st.button("Use Voice Attendance",type="primary",icon=":material/mic:"):
+        if st.button(
+            "Use Voice Attendance",
+            type="primary",
+            icon=":material/mic:"
+        ):
             voice_attendance_dialog(selected_subjects_id)
-                
-
 
 def teacher_tab_manage_subjects():
     teacher_data = st.session_state.teacher_data
