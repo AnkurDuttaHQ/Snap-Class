@@ -16,7 +16,7 @@ def share_subject_dialog(subject_name, subject_code):
     # APPLICATION URL
     # --------------------------------
 
-    app_domain = "snapclass-main.streamlit.app"
+    app_domain = "snapclass-mainq.streamlit.app"
 
     join_url = (
         f"{app_domain.rstrip('/')}/?join-code="
