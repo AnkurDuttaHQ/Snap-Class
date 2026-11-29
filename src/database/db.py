@@ -131,7 +131,7 @@ def get_teacher_subject(teacher_id):
     for sub in subject:
         sub["total_students"] = sub.get("subject_students",[{}])[0].get('count',0) if sub.get("subject_students") else 0
         attendence = sub.get("attendence_logs",[])
-        unique_sessions = len(set(log['timestamp'] for log in attendence))
+        unique_sessions = len(set(log['timestamps'] for log in attendence))
         sub["total_classes"] = unique_sessions
 
         sub.pop("Subject_students",None)
@@ -183,3 +183,8 @@ def get_student_attendence(student_id):
     )
 
     return response.data or []
+
+
+def create_attendance(logs):
+    response = supabase.table("attendence_logs").insert(logs).execute()
+    return response.data
