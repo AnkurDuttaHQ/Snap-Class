@@ -130,7 +130,6 @@ def voice_attendance_dialog(select_subject_id):
                     attendance_records
                 )
 
-                st.rerun()
 
             except Exception as e:
 

@@ -240,6 +240,7 @@ def student_screen():
     # Registration section
     if st.session_state.show_registration:
 
+        
         with st.container(border=True):
 
             st.header("Register New Profile")
@@ -263,16 +264,13 @@ def student_screen():
             if st.button("Create Account", type="primary"):
 
                 if not new_name.strip():
-
                     st.warning("Please enter your name.")
 
                 elif st.session_state.captured_image is None:
-
                     st.warning("Please capture your face again.")
 
                 else:
 
-                    
                     with st.spinner("Creating your profile..."):
 
                         captured_image = st.session_state.get("captured_image")
@@ -289,54 +287,61 @@ def student_screen():
 
                         embeddings = get_face_embeddings(image_array)
 
+                        if embeddings is None or len(embeddings) == 0:
+                            st.error("Couldn't capture your facial features.")
+                            st.stop()
 
-                        if embeddings is not None and len(embeddings) > 0:
+                        face_embd = embeddings[0].tolist()
 
-                            face_embd = embeddings[0].tolist()
+                        voice_embd = None
 
-                            voice_embd = None
+                        # Process voice only if a recording exists
+                        if audio_data is not None:
 
-                            if audio_data is not None:
+                            audio_bytes = audio_data.getvalue()
 
-                                voice_embd = load_voice_embeddings(
-                                    audio_data.getvalue()
-                                )
+                            if not audio_bytes:
+                                st.error("Voice recording is empty.")
+                                st.stop()
 
-                            response_data = create_student(
-                                new_name.strip(),
-                                face_embedding=face_embd,
-                                voice_embedding=voice_embd
-                            )
+                            voice_embd = load_voice_embeddings(audio_bytes)
 
-                            if response_data:
-
-                                trained_classifier()
-
-                                st.session_state.is_logged_in = True
-                                st.session_state.user_role = "student"
-                                st.session_state.student_data = response_data[0]
-
-                                st.session_state.show_registration = False
-
-                                st.toast(
-                                    f"Profile created! Hi {new_name}!"
-                                )
-
-                                time.sleep(1)
-                                st.rerun()
-
-                            else:
-
+                            if voice_embd is None:
                                 st.error(
-                                    "Unable to create your profile. "
-                                    "Please try again."
+                                    "Voice enrollment failed. "
+                                    "Please record your voice again."
                                 )
+                                st.stop()
+
+                            if len(voice_embd) != 256:
+                                st.error("Invalid voice embedding generated.")
+                                st.stop()
+
+                        # Create student only after processing succeeds
+                        response_data = create_student(
+                            new_name.strip(),
+                            face_embedding=face_embd,
+                            voice_embedding=voice_embd
+                        )
+
+                        if response_data:
+
+                            trained_classifier()
+
+                            st.session_state.is_logged_in = True
+                            st.session_state.user_role = "student"
+                            st.session_state.student_data = response_data[0]
+
+                            st.session_state.show_registration = False
+
+                            st.toast(f"Profile created! Hi {new_name}!")
+
+                            time.sleep(1)
+                            st.rerun()
 
                         else:
-
                             st.error(
-                                "Couldn't capture your facial features "
-                                "for registration."
+                                "Unable to create your profile. Please try again."
                             )
 
     footer_layout_dashboard()
