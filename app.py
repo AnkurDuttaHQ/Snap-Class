@@ -1,3 +1,5 @@
+import os
+os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
 import streamlit as st
 from src.screens.home_screen import home_screen
 from src.screens.student_screen import student_screen
