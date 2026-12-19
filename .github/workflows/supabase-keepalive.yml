@@ -1,0 +1,33 @@
+
+name: Supabase Keep Alive
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep-supabase-active:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Supabase database activity
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          set -e
+
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "Missing Supabase GitHub secrets."
+            exit 1
+          fi
+
+          curl --fail --silent --show-error \
+            --output /dev/null \
+            --write-out "Supabase HTTP status: %{http_code}\n" \
+            "$SUPABASE_URL/rest/v1/teachers?select=teacher_id&limit=1" \
+            -H "apikey: $SUPABASE_SECRET_KEY"
