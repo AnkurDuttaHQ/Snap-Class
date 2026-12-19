@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://snapclass-mainq.streamlit.app/">🚀 Live Demo</a>
+  <a href="https://snap-class-woad.vercel.app/">🚀 Live Demo</a>
 </p>
 
 ---
@@ -224,58 +224,11 @@ SnapClass uses Supabase as its database. On the Supabase Free plan, projects wit
 
 In one recovery incident, the original project remained stuck in the **Coming up** state after resume, and some services did not become available. Since the dashboard could not access the database tools, the project could not be repaired from the SQL Editor. A replacement Supabase project was created and the SnapClass database schema was recreated there.
 
-The application uses these tables:
-
-- `teachers`
-- `students`
-- `subjects`
-- `subject_students`
-- `attendence_logs`
-
-> Recreating the schema restores the database structure, not the original records, database policies, triggers, or other project configuration. Keep a separate backup/export of important data and database configuration.
 
 ### Optional GitHub Actions keep-alive workflow
 
 A scheduled GitHub Actions workflow can make a lightweight, read-only request to the database to generate regular activity. This is a best-effort measure and **does not guarantee** that Supabase will never pause a Free project. GitHub scheduled workflows can also be delayed or skipped.
 
-Create the following repository secrets under **GitHub → Settings → Secrets and variables → Actions**:
-
-- `SUPABASE_URL`: the Supabase project URL.
-- `SUPABASE_SECRET_KEY`: the Supabase secret key. Keep this private.
-
-Create `.github/workflows/supabase-keepalive.yml`:
-
-```yaml
-name: Supabase Keep Alive
-
-on:
-  schedule:
-    - cron: "17 3 * * *"
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  keep-supabase-active:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check Supabase database activity
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: |
-          set -e
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
-            echo "Missing Supabase GitHub secrets."
-            exit 1
-          fi
-          curl --fail --silent --show-error \
-            --output /dev/null \
-            --write-out "Supabase HTTP status: %{http_code}\\n" \
-            "$SUPABASE_URL/rest/v1/teachers?select=teacher_id&limit=1" \
-            -H "apikey: $SUPABASE_SECRET_KEY"
-```
 
 The schedule above runs daily at 03:17 UTC (08:47 IST). It reads at most one teacher ID and does not modify database records. You can also run it manually from the repository's **Actions** tab using **Run workflow**.
 
@@ -303,12 +256,9 @@ Potential improvements for future versions include:
 
 ## 👨‍💻 Author
 
-**Ankur Dutta**
-
-AI Engineer | GenAI Enthusiast | Software Developer
 
 - GitHub: [GitHub Profile](https://github.com/AnkurDuttaHQ)
-- Live Project: [SnapClass](https://snapclass-mainq.streamlit.app/)
+- Live Project: [SnapClass](https://snap-class-woad.vercel.app/)
 
 ## 📄 License
 
