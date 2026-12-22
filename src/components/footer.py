@@ -249,7 +249,7 @@ def footer_layout_dashboard():
             </p>
 
             <p class="copyright">
-                © {current_year} SnapClass. All rights reserved.
+                © {current_year} SnapClass. All rights reserve.
             </p>
 
         </div>
