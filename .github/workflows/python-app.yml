@@ -43,8 +43,8 @@ jobs:
             --exclude='.venv' \
             --exclude='venv' \
             ./ /home/ubuntu/Snap-Class/
-
-      - name: Install dependencies
+      
+      - name: Install cpu-only pytorch
         run: |
           source /home/ubuntu/snapclass-venv/bin/activate
           python -m pip install --upgrade pip
